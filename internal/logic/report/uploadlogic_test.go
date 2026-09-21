@@ -63,8 +63,8 @@ func TestUploadArchiveCompensation(t *testing.T) {
 				if in.Upload.UserID != 7 || in.Upload.Uploader != "实际上传者" || in.Upload.Operator != "业务负责人" {
 					t.Fatal("upload identity and operator were mixed")
 				}
-				if in.Hash != security.Hash(string(data)) || len(in.Rows) != 1 || in.Rows[0].Agency != "示例代理商" || in.Rows[0].Advertiser != "示例广告主" || in.Rows[0].TaskName != "示例任务" {
-					t.Fatal("model input lost original data")
+				if in.Hash != security.Hash(string(data)) || len(in.Rows) != 1 || in.Rows[0].Agency != "示例代理商" || in.Rows[0].Advertiser != "示例广告主" || in.Rows[0].TaskName != "示例任务" || in.Rows[0].Extra["fix"] != "1" {
+					t.Fatalf("model input lost original data: extra=%#v columns=%s", in.Rows[0].Extra, in.Upload.Columns)
 				}
 				if _, err := os.Stat(filepath.Join(directory, "csv", in.Upload.CSVPath)); err != nil {
 					t.Fatal("CSV must exist before database commit")
