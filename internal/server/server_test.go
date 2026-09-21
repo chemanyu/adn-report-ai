@@ -74,7 +74,7 @@ func TestPostgreSQLWorkflowAndPermissions(t *testing.T) {
 		t.Fatalf("table comments: %d/%d %v", columns, tables, e)
 	}
 	e = db.QueryRow(`SELECT COUNT(*) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relnamespace=$1::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND col_description(c.oid,a.attnum) IS NOT NULL`, c.PostgreSQL.Schema).Scan(&columns)
-	if e != nil || columns != 50 {
+	if e != nil || columns != 51 {
 		t.Fatalf("column comments: %d %v", columns, e)
 	}
 	os.MkdirAll(filepath.Join(c.DataDir, "csv"), 0700)

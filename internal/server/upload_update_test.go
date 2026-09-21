@@ -137,18 +137,19 @@ func checkBusinessKeyUpdates(t *testing.T, c config.Config, db *sql.DB, handler 
 	if detail.Code != 200 || !bytes.Contains(detail.Body.Bytes(), []byte(`"amount":""`)) || bytes.Contains(detail.Body.Bytes(), []byte(`"source":`)) {
 		t.Fatal(detail.Body.String())
 	}
-	// Advertiser is the account; different advertisers and login users stay independent.
+	// Different advertisers stay independent; matching keys update across users.
 	otherAdvertiser := row(day, task, "7")
 	otherAdvertiser[1] = "独立广告主"
 	data := workbook("Sheet1", row(day, task, "7"))
 	isolated := []types.UploadResponse{
 		saved(upload("相同.xlsx", "Sheet1", workbook("Sheet1", otherAdvertiser), alice), 1, 0),
-		saved(upload("相同.xlsx", "Sheet1", data, bob), 1, 0),
-		saved(upload("相同.xlsx", "Sheet1", data, boss), 1, 0),
+		saved(upload("相同.xlsx", "Sheet1", data, bob), 0, 1),
+		saved(upload("相同.xlsx", "Sheet1", data, boss), 0, 1),
 	}
-	for _, v := range isolated {
-		assertBatch(v.ID, 1, "7.000000")
-	}
+	assertBatch(isolated[0].ID, 1, "7.000000")
+	assertBatch(isolated[1].ID, 0, "0.000000")
+	assertBatch(isolated[2].ID, 1, "7.000000")
+	assertBatch(third.ID, 0, "0.000000")
 	if get(third.ID, false, bob).Code != 404 || get(third.ID, true, bob).Code != 404 {
 		t.Fatal("cross-user read allowed")
 	}
@@ -156,9 +157,9 @@ func checkBusinessKeyUpdates(t *testing.T, c config.Config, db *sql.DB, handler 
 	mixed := saved(upload("混合.xlsx", "Sheet1", workbook("Sheet1", row(day, task, "11"), row(day, "新任务", "5")), alice), 1, 1)
 	assertBatch(first.ID, 1, "3.000000")
 	assertBatch(mixed.ID, 2, "16.000000")
-	for _, v := range isolated {
-		assertBatch(v.ID, 1, "7.000000")
-	}
+	assertBatch(isolated[0].ID, 1, "7.000000")
+	assertBatch(isolated[1].ID, 0, "0.000000")
+	assertBatch(isolated[2].ID, 0, "0.000000")
 	multi := saved(upload("多广告主.xlsx", "Sheet1", workbook("Sheet1", row("2026-09-05", "多账户任务", "2"), otherAdvertiser), alice), 1, 1)
 	multiDetail := get(multi.ID, false, alice)
 	var multiResult types.UploadDetailResponse
@@ -321,7 +322,7 @@ func checkBusinessKeyUpdates(t *testing.T, c config.Config, db *sql.DB, handler 
 	if err = db.QueryRow(`SELECT COUNT(*) FROM settlement_rows WHERE id=$1 AND agency IS NULL`, unknownID).Scan(&n); err != nil || n != 1 {
 		t.Fatal("incomplete legacy row removed")
 	}
-	// Several instances sharing the same login user must not duplicate a new key.
+	// Several instances and login users must not duplicate a global key.
 	variants := [][]byte{workbook("Sheet1", row(day, "并发任务", "21")), workbook("Sheet1", row(day, "并发任务", "22"))}
 	var wg sync.WaitGroup
 	results := make(chan *httptest.ResponseRecorder, 8)
@@ -329,11 +330,11 @@ func checkBusinessKeyUpdates(t *testing.T, c config.Config, db *sql.DB, handler 
 	for i := 0; i < 8; i++ {
 		instance := New(svc.NewServiceContext(c, db), fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("ADN")}})
 		wg.Add(1)
-		go func(data []byte, h http.Handler) {
+		go func(data []byte, h http.Handler, cookie *http.Cookie) {
 			defer wg.Done()
 			<-start
-			results <- upload("并发.xlsx", "Sheet1", data, alice, h)
-		}(variants[i%2], instance)
+			results <- upload("并发.xlsx", "Sheet1", data, cookie, h)
+		}(variants[i%2], instance, []*http.Cookie{alice, bob, boss}[i%3])
 	}
 	close(start)
 	wg.Wait()
@@ -356,7 +357,7 @@ func checkBusinessKeyUpdates(t *testing.T, c config.Config, db *sql.DB, handler 
 	if err = db.QueryRow(`SELECT COUNT(*) FROM settlement_rows WHERE task_name='并发任务'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("concurrent duplicate: %d %v", n, err)
 	}
-	if err = db.QueryRow(`SELECT COUNT(*) FROM uploads WHERE original_name='并发.xlsx'`).Scan(&n); err != nil || n != 1 {
+	if err = db.QueryRow(`SELECT COUNT(*) FROM uploads WHERE original_name='并发.xlsx'`).Scan(&n); err != nil || n != 3 {
 		t.Fatalf("concurrent file records: %d %v", n, err)
 	}
 	if err = db.QueryRow(`SELECT COUNT(*) FROM upload_history h JOIN uploads u ON u.id=h.upload_id WHERE u.original_name='并发.xlsx'`).Scan(&n); err != nil || n != 8 {

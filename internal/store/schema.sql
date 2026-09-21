@@ -170,7 +170,7 @@ COMMENT ON COLUMN uploads.total_amount IS '本批次当前有效明细金额之�
 COMMENT ON COLUMN uploads.date_from IS '本批次当前明细最早业务日期，无有效明细时为 NULL';
 COMMENT ON COLUMN uploads.date_to IS '本批次当前明细最晚业务日期，无有效明细时为 NULL';
 COMMENT ON COLUMN uploads.created_at IS '首次上传时间，UTC，每次导入由 upload_history 追溯';
-COMMENT ON TABLE uploads IS '结算文件记录表：同用户同文件名同工作表复用，统计及下载反映当前有效明细';
+COMMENT ON TABLE uploads IS '结算文件记录表：同用户同文件名同工作表复用，明细业务键全局更新，统计及下载反映当前有效明细';
 COMMENT ON COLUMN settlement_rows.id IS '结算明细主键，自增 ID';
 COMMENT ON COLUMN settlement_rows.upload_id IS '最后更新此行的上传批次 ID，关联 uploads.id，并作为登录用户数据隔离依据';
 COMMENT ON COLUMN settlement_rows.source_row IS '原始 Excel 行号，从 1 开始，表头为第 1 行，保留跳过空行后的实际行号';

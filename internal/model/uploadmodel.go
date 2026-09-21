@@ -136,8 +136,9 @@ func (m *uploadModel) Snapshot(ctx context.Context, id int64, ownerID *int64, pa
 	return upload, list, nil
 }
 
-// SaveWithRows updates only matching business keys in the authenticated owner
-// scope. A user-level transaction lock prevents races and overlapping-import deadlocks.
+// SaveWithRows updates matching business keys globally. A schema-level
+// transaction lock prevents races and overlapping-import deadlocks. The
+// upload record itself remains owned by the importing user.
 func (m *uploadModel) SaveWithRows(ctx context.Context, in NewUpload) (UploadSaveResult, error) {
 	var projects []Project
 	if m.resolver != nil {
@@ -153,7 +154,7 @@ func (m *uploadModel) SaveWithRows(ctx context.Context, in NewUpload) (UploadSav
 	}
 	defer tx.Rollback()
 	u := in.Upload
-	lock := fmt.Sprintf("settlement:user:%d", u.UserID)
+	lock := "settlement:global"
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':' || $1,0))`, lock); err != nil {
 		return UploadSaveResult{}, err
 	}
@@ -195,7 +196,7 @@ func (m *uploadModel) SaveWithRows(ctx context.Context, in NewUpload) (UploadSav
 	}
 	affected := map[int64]bool{result.ID: true}
 	for _, row := range in.Rows {
-		old, err := tx.QueryContext(ctx, `SELECT r.id,r.upload_id FROM settlement_rows r JOIN uploads u ON u.id=r.upload_id WHERE u.user_id=$1 AND md5(r.agency)=md5($2) AND md5(r.advertiser)=md5($3) AND r.agency COLLATE "C"=$2 AND r.advertiser COLLATE "C"=$3 AND r.settlement_date=$4 AND r.task_name COLLATE "C"=$5 AND COALESCE(r.extra_fields->>'fix','') COLLATE "C"=$6 ORDER BY r.id DESC FOR UPDATE OF r`, u.UserID, row.Agency, row.Advertiser, row.Date, row.TaskName, row.Extra["fix"])
+		old, err := tx.QueryContext(ctx, `SELECT r.id,r.upload_id FROM settlement_rows r WHERE md5(r.agency)=md5($1) AND md5(r.advertiser)=md5($2) AND r.agency COLLATE "C"=$1 AND r.advertiser COLLATE "C"=$2 AND r.settlement_date=$3 AND r.task_name COLLATE "C"=$4 ORDER BY r.id DESC FOR UPDATE OF r`, row.Agency, row.Advertiser, row.Date, row.TaskName)
 		if err != nil {
 			return UploadSaveResult{}, err
 		}

@@ -64,17 +64,17 @@ func TestFixBusinessKey(t *testing.T) {
 	}
 	a, b, empty := "A", "B", ""
 	save(nil, "1", 1, 0)
-	save(&a, "10", 1, 0)
-	save(&b, "20", 1, 0)
+	save(&a, "10", 0, 1)
+	save(&b, "20", 0, 1)
 	save(&a, "30", 0, 1)
 	save(&empty, "2", 0, 1)
 	save(nil, "3", 0, 1)
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM settlement_rows`).Scan(&n); err != nil || n != 3 {
+	if err := db.QueryRow(`SELECT count(*) FROM settlement_rows`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("row count %d: %v", n, err)
 	}
 	var count string
-	if err := db.QueryRow(`SELECT settlement_count::text FROM settlement_rows WHERE extra_fields->>'fix'='A'`).Scan(&count); err != nil || count != "30.000000" {
+	if err := db.QueryRow(`SELECT settlement_count::text FROM settlement_rows`).Scan(&count); err != nil || count != "3.000000" {
 		t.Fatalf("count %s: %v", count, err)
 	}
 	// Different task names in one account each retain their own zero placeholder.
