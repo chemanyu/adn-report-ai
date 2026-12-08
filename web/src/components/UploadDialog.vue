@@ -61,9 +61,8 @@ function selectSheets(all) {
             0 或空，广告主直接作为业务账户，其他列原样保留，首行为表头。
           </div>
           <div class="notice">
-            仅在本人的数据内，按代理商、广告主、日期、任务名称及可选的 fix
-            列匹配更新，未匹配则新增；文件名不参与匹配，本次文件未包含的旧记录保留。若前四项相同的多行需分别保留，请添加小写
-            fix 列并填写不同的稳定标识。
+            同一代理商、广告主、日期和任务下有多条明细时，请在小写 fix 列填写不同的固定标识。
+            所有账号上传时都按这五项匹配。匹配则更新该条明细，未匹配则新增，本次文件未包含的旧明细保留。
           </div>
           <section class="sheet-picker" v-if="state.sheets.length" aria-labelledby="sheet-label">
             <div class="sheet-toolbar">

@@ -196,7 +196,12 @@ func (m *uploadModel) SaveWithRows(ctx context.Context, in NewUpload) (UploadSav
 	}
 	affected := map[int64]bool{result.ID: true}
 	for _, row := range in.Rows {
-		old, err := tx.QueryContext(ctx, `SELECT r.id,r.upload_id FROM settlement_rows r WHERE md5(r.agency)=md5($1) AND md5(r.advertiser)=md5($2) AND r.agency COLLATE "C"=$1 AND r.advertiser COLLATE "C"=$2 AND r.settlement_date=$3 AND r.task_name COLLATE "C"=$4 ORDER BY r.id DESC FOR UPDATE OF r`, row.Agency, row.Advertiser, row.Date, row.TaskName)
+		old, err := tx.QueryContext(ctx, `SELECT r.id,r.upload_id FROM settlement_rows r
+			WHERE md5(r.agency)=md5($1) AND md5(r.advertiser)=md5($2)
+			  AND r.agency COLLATE "C"=$1 AND r.advertiser COLLATE "C"=$2
+			  AND r.settlement_date=$3 AND r.task_name COLLATE "C"=$4
+			  AND COALESCE(r.extra_fields->>'fix','') COLLATE "C"=$5
+			ORDER BY r.id DESC FOR UPDATE OF r`, row.Agency, row.Advertiser, row.Date, row.TaskName, row.Extra["fix"])
 		if err != nil {
 			return UploadSaveResult{}, err
 		}

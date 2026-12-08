@@ -64,18 +64,29 @@ func TestFixBusinessKey(t *testing.T) {
 	}
 	a, b, empty := "A", "B", ""
 	save(nil, "1", 1, 0)
-	save(&a, "10", 0, 1)
-	save(&b, "20", 0, 1)
+	save(&a, "10", 1, 0)
+	save(&b, "20", 1, 0)
 	save(&a, "30", 0, 1)
 	save(&empty, "2", 0, 1)
 	save(nil, "3", 0, 1)
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM settlement_rows`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("row count %d: %v", n, err)
+	var uploadID int64
+	if err := db.QueryRow(`SELECT id FROM uploads WHERE user_id=$1`, uid).Scan(&uploadID); err != nil {
+		t.Fatal(err)
 	}
-	var count string
-	if err := db.QueryRow(`SELECT settlement_count::text FROM settlement_rows`).Scan(&count); err != nil || count != "3.000000" {
-		t.Fatalf("count %s: %v", count, err)
+	_, detail, err := m.Snapshot(ctx, uploadID, &uid, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCounts := map[string]string{"": "3.000000", a: "30.000000", b: "20.000000"}
+	if len(detail) != len(wantCounts) {
+		t.Fatalf("got %d rows, want %d", len(detail), len(wantCounts))
+	}
+	for _, row := range detail {
+		fix := row.Extra["fix"]
+		if want, ok := wantCounts[fix]; !ok || row.Count != want {
+			t.Fatalf("unexpected count for fix %q: %s", fix, row.Count)
+		}
+		delete(wantCounts, fix)
 	}
 	// Different task names in one account each retain their own zero placeholder.
 	m = model.NewUploadModelWithResolver(db, taskProjectResolver{})
@@ -85,14 +96,11 @@ func TestFixBusinessKey(t *testing.T) {
 	save(nil, "1", 1, 0)
 	in.Rows[0].TaskName = "匹配任务"
 	save(nil, "1", 1, 0)
+	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM account_projects WHERE advertiser_id=20 AND project_id=0`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("task placeholders %d: %v", n, err)
 	}
-	var uploadID int64
-	if err := db.QueryRow(`SELECT id FROM uploads WHERE user_id=$1`, uid).Scan(&uploadID); err != nil {
-		t.Fatal(err)
-	}
-	_, detail, err := m.Snapshot(ctx, uploadID, &uid, 1)
+	_, detail, err = m.Snapshot(ctx, uploadID, &uid, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
